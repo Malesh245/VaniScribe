@@ -14,7 +14,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { api } from "../api/client";
-import { useRealtimeTranscriber } from "../hooks/useRealtimeTranscriber";
+import { isBrowserSpeechSupported, useRealtimeTranscriber } from "../hooks/useRealtimeTranscriber";
 import {
   countWords,
   formatDuration,
@@ -34,7 +34,11 @@ const DEFAULT_MODES = [
 export function LiveStudio({ capabilities, tts, onSaved }) {
   const modes = capabilities?.supported_language_modes || DEFAULT_MODES;
   const serverSttReady = Boolean(capabilities?.stt_available);
-  const activeModel = capabilities?.active_model || "tiny";
+  const browserFallbackReady = isBrowserSpeechSupported();
+  const canRecord = serverSttReady || browserFallbackReady;
+  const activeProvider = capabilities?.active_provider || (serverSttReady ? "faster-whisper" : "browser-speech");
+  const activeModel = capabilities?.active_model || (serverSttReady ? "tiny" : "web-speech");
+  const wsReady = capabilities?.websocket_supported !== false;
 
   const [languageMode, setLanguageMode] = useState("multilingual");
   const [autoSaveOnStop, setAutoSaveOnStop] = useState(true);
@@ -74,14 +78,22 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
         .map((t) => t.trim())
         .filter(Boolean);
 
+      const sourceType =
+        sourceOverride ||
+        (transcriber.transport === "browser_speech"
+          ? "browser_live"
+          : transcriber.transport === "http_chunk"
+          ? "live_http"
+          : "live_ws");
+
       const saved = await api.createTranscription({
         title: title.trim() || null,
         text: finalText,
         detected_language: transcriber.detectedLanguage || languageMode,
         language_mode: languageMode,
-        provider: "faster-whisper",
-        model_name: activeModel,
-        source_type: sourceOverride || "live_ws",
+        provider: transcriber.activeProviderInfo?.provider || activeProvider,
+        model_name: transcriber.activeProviderInfo?.model || activeModel,
+        source_type: sourceType,
         duration_seconds: transcriber.elapsedSeconds || 0,
         tags: parsedTags,
         segments: transcriber.segments,
@@ -191,7 +203,11 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
         <div>
           <h2>Speech Studio</h2>
           <p className="panel-subtitle">
-            Local Faster-Whisper ({activeModel}, CPU int8) with buffered WebSocket chunk inference
+            {serverSttReady
+              ? wsReady
+                ? `Local Faster-Whisper (${activeModel}, CPU int8) with buffered WebSocket chunk inference`
+                : `Whisper (${activeProvider} · ${activeModel}) via HTTP WAV chunk streaming`
+              : "Serverless mode with browser speech recognition and PostgreSQL persistence"}
           </p>
         </div>
         <div className="studio-timer" aria-label="Recording duration">
@@ -234,7 +250,11 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
             type="text"
             readOnly
             className="mono"
-            value={`faster-whisper · ${activeModel} · cpu/int8`}
+            value={
+              serverSttReady
+                ? `${activeProvider} · ${activeModel}${activeProvider === "faster-whisper" ? " · cpu/int8" : ""}`
+                : "browser-speech · serverless fallback"
+            }
             aria-label="Model runtime"
           />
         </div>
@@ -257,7 +277,7 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
             type="button"
             className={`btn-record ${isRecording ? "recording" : ""}`}
             onClick={handleToggleRecording}
-            disabled={isBusy || (capabilities !== null && !serverSttReady)}
+            disabled={isBusy || (capabilities !== null && !canRecord)}
           >
             {isBusy ? (
               <>
@@ -302,7 +322,11 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
         <div className="mic-meter-row">
           <span className="muted-xs">
             {isRecording
-              ? "Streaming 16kHz PCM16 over WebSocket"
+              ? transcriber.transport === "browser_speech"
+                ? "Listening via Browser Web Speech API"
+                : transcriber.transport === "http_chunk"
+                ? "Streaming 16kHz WAV chunks over HTTPS"
+                : "Streaming 16kHz PCM16 over WebSocket"
               : "Microphone ready for Hindi and English"}
           </span>
           <div className="rms-track" aria-hidden="true">

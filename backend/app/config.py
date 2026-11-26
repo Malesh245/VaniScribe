@@ -2,12 +2,12 @@
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Runtime configuration for FastAPI, PostgreSQL, and local Faster-Whisper."""
+    """Runtime configuration for FastAPI, PostgreSQL, and Whisper STT."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -19,18 +19,24 @@ class Settings(BaseSettings):
     app_version: str = "1.1.0"
     environment: str = "development"
 
-    # PostgreSQL connection string
+    # PostgreSQL connection string (supports DATABASE_URL and Vercel POSTGRES_URL)
     database_url: str = Field(
-        default="postgresql+psycopg://postgres:postgres@localhost:5433/transcriptor"
+        default="postgresql+psycopg://postgres:postgres@localhost:5433/transcriptor",
+        validation_alias=AliasChoices("database_url", "DATABASE_URL", "POSTGRES_URL"),
     )
     sql_echo: bool = False
 
-    # Local Faster-Whisper STT settings (primary and only transcription provider)
+    # Local Faster-Whisper STT settings (primary local provider)
     whisper_model: str = "tiny"
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
     whisper_download_root: str = ""
     preload_whisper_on_startup: bool = True
+
+    # Optional OpenAI-compatible Whisper endpoint (for Vercel serverless deployments)
+    whisper_api_base_url: str = ""
+    whisper_api_key: str = ""
+    whisper_remote_model: str = "whisper-large-v3-turbo"
 
     # Optional custom Text-to-Speech endpoint (browser Web Speech Synthesis used by default)
     tts_api_url: str = ""

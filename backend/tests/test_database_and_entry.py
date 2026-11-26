@@ -12,6 +12,7 @@ from app.database import build_engine, normalize_database_url
 from app.models import Transcription
 from app.services.audio import pcm16_to_wav_bytes
 from app.services.stt.faster_whisper_provider import is_faster_whisper_installed
+from main import app as root_main_app
 from tests.test_audio import make_sine_pcm16
 
 
@@ -43,6 +44,7 @@ def test_postgres_ddl_compilation() -> None:
 
 def test_vercel_entrypoint_and_capabilities(client: TestClient) -> None:
     assert vercel_app.title
+    assert root_main_app is vercel_app
     root = client.get("/")
     assert root.status_code == 200
     assert root.json()["health"] == "/api/health"

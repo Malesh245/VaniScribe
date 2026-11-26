@@ -66,3 +66,22 @@ def test_model_auto_downloads_on_cache_miss_and_reuses_cache() -> None:
         # Second call reuses in-memory loaded model without invoking WhisperModel again
         assert provider.warmup() == "tiny"
         assert mock_cls.call_count == 2
+
+
+def test_serverless_fallback_when_faster_whisper_absent() -> None:
+    settings = Settings(
+        database_url="sqlite:///./ignored.db",
+        whisper_api_base_url="https://api.groq.com/openai/v1",
+        whisper_api_key="test-key",
+        whisper_remote_model="whisper-large-v3-turbo",
+    )
+    with patch("app.services.stt.factory.is_faster_whisper_installed", return_value=False):
+        provider = get_stt_provider(settings=settings)
+        assert provider is not None
+        assert provider.provider_name == "whisper-api"
+        assert provider.active_model == "whisper-large-v3-turbo"
+
+        no_key_settings = Settings(database_url="sqlite:///./ignored.db")
+        caps = describe_stt_runtime(no_key_settings)
+        assert caps["stt_available"] is False
+        assert "WHISPER_API_BASE_URL" in caps["notice"]

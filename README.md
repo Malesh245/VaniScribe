@@ -102,3 +102,15 @@ Open `http://localhost:5173`.
 cd backend
 python -m pytest -v
 ```
+
+---
+
+## Deploying to Vercel (Single Multi-Service Project)
+
+The root [vercel.json](vercel.json) configures **Vercel Services** (`frontend/` with Vite and `backend/` with FastAPI via `backend/main.py`) on a single domain:
+
+1. Import the repository at root `./` with **Application Preset: Services**.
+2. In your Vercel project, go to **Storage → Create Database → Neon** (or Supabase) and connect it to the project. Vercel automatically injects `DATABASE_URL` / `POSTGRES_URL`.
+3. Because Vercel Python serverless functions have a 250 MB bundle limit and do not allow persistent WebSockets, `backend/requirements.txt` omits local `faster-whisper` weights. On Vercel, speech capture works out-of-the-box via Browser Speech Recognition, or via HTTP WAV chunk streaming if you add optional remote Whisper environment variables (`WHISPER_API_BASE_URL`, `WHISPER_API_KEY`, `WHISPER_REMOTE_MODEL`).
+4. Click **Deploy**.
+
