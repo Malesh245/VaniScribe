@@ -1,0 +1,1 @@
+"""TranscriptorApp FastAPI backend package."""

@@ -1,0 +1,15 @@
+[project]
+name = "transcriptor-backend"
+version = "1.0.0"
+description = "Real-time multilingual Speech-to-Text API powered by FastAPI, Whisper, and PostgreSQL"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
