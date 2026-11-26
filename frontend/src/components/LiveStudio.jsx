@@ -99,6 +99,10 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
         segments: transcriber.segments,
       });
 
+      transcriber.resetTranscript();
+      setEditedText("");
+      setTitle("");
+      setIsEditingDraft(false);
       setBannerMsg(`Saved "${saved.title}"`);
       onSaved?.(saved);
     } catch (err) {
@@ -411,6 +415,9 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
             onChange={(e) => setEditedText(e.target.value)}
             placeholder="Transcript text"
             rows={7}
+            data-gramm="false"
+            data-gramm_editor="false"
+            data-enable-grammarly="false"
           />
         ) : (
           <div className="live-transcript-box" aria-live="polite">
@@ -448,12 +455,18 @@ export function LiveStudio({ capabilities, tts, onSaved }) {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Optional title"
+            data-gramm="false"
+            data-gramm_editor="false"
+            data-enable-grammarly="false"
           />
           <input
             type="text"
             value={tagsInput}
             onChange={(e) => setTagsInput(e.target.value)}
             placeholder="Tags, comma-separated"
+            data-gramm="false"
+            data-gramm_editor="false"
+            data-enable-grammarly="false"
           />
         </div>
 

@@ -63,8 +63,5 @@ def describe_stt_runtime(settings: Settings | None = None) -> dict:
         "active_provider": None,
         "active_model": None,
         "available_models": [],
-        "notice": (
-            "Serverless mode: browser speech input active. Add WHISPER_API_BASE_URL and "
-            "WHISPER_API_KEY in Vercel to enable remote Whisper chunk transcription"
-        ),
+        "notice": None,
     }

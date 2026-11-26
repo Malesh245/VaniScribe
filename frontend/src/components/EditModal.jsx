@@ -1,8 +1,18 @@
-import { useEffect, useState } from "react";
-import { Loader2, Pin, Plus, Save, Volume2, VolumeX, X } from "lucide-react";
-import { countWords, formatSegmentTime } from "../utils/formatters";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Mic, Pin, Plus, Save, Square, Volume2, VolumeX, X } from "lucide-react";
+import {
+  isBrowserSpeechSupported,
+  useRealtimeTranscriber,
+} from "../hooks/useRealtimeTranscriber";
+import { countWords, formatDuration, formatSegmentTime } from "../utils/formatters";
 
-export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
+const GRAMMARLY_OPT_OUT = {
+  "data-gramm": "false",
+  "data-gramm_editor": "false",
+  "data-enable-grammarly": "false",
+};
+
+export function EditModal({ open, mode, item, capabilities, tts, onClose, onSubmit }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [detectedLanguage, setDetectedLanguage] = useState("hi-en");
@@ -12,6 +22,21 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
   const [isPinned, setIsPinned] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const serverSttReady = Boolean(capabilities?.stt_available);
+  const canRecord = serverSttReady || isBrowserSpeechSupported();
+  const activeProvider =
+    capabilities?.active_provider || (serverSttReady ? "faster-whisper" : "browser-speech");
+  const activeModel =
+    capabilities?.active_model || (serverSttReady ? "tiny" : "web-speech");
+  const languageMode =
+    detectedLanguage === "hi-en" ? "multilingual" : detectedLanguage;
+
+  const transcriber = useRealtimeTranscriber({ capabilities });
+  const isRecording = transcriber.status === "recording";
+  const isBusy =
+    transcriber.status === "connecting" || transcriber.status === "finalizing";
+  const lastMergedCountRef = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -32,9 +57,51 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
     }
     setTagDraft("");
     setError("");
-  }, [open, mode, item]);
+    lastMergedCountRef.current = 0;
+    transcriber.resetTranscript();
+  }, [open, mode, item]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!open) return;
+    const segments = transcriber.segments;
+    if (segments.length <= lastMergedCountRef.current) return;
+    const newSegments = segments.slice(lastMergedCountRef.current);
+    lastMergedCountRef.current = segments.length;
+    const appended = newSegments
+      .map((seg) => seg.text?.trim())
+      .filter(Boolean)
+      .join(" ");
+    if (!appended) return;
+
+    setText((prev) => {
+      if (!prev.trim()) return appended;
+      return /\s$/.test(prev) ? `${prev}${appended}` : `${prev} ${appended}`;
+    });
+  }, [open, transcriber.segments]);
 
   if (!open) return null;
+
+  const handleClose = async () => {
+    if (transcriber.status !== "idle") {
+      await transcriber.stop();
+    }
+    transcriber.resetTranscript();
+    lastMergedCountRef.current = 0;
+    onClose();
+  };
+
+  const handleToggleVoice = async () => {
+    setError("");
+    transcriber.setErrorMessage("");
+    if (isRecording) {
+      await transcriber.stop();
+    } else {
+      await transcriber.start({
+        languageMode,
+        model: activeModel,
+      });
+    }
+  };
 
   const handleAddTag = () => {
     const clean = tagDraft.trim().toLowerCase();
@@ -47,6 +114,10 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isRecording || isBusy) {
+      setError("Stop voice recording before saving");
+      return;
+    }
     if (!text.trim()) {
       setError("Transcription text cannot be empty");
       return;
@@ -55,15 +126,34 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
     setSaving(true);
     setError("");
     try {
-      await onSubmit({
+      const payload = {
         title: title.trim() || null,
         text: text.trim(),
-        detected_language: detectedLanguage,
+        detected_language:
+          detectedLanguage === "auto"
+            ? transcriber.detectedLanguage || "auto"
+            : detectedLanguage,
         tags,
         notes: notes.trim(),
         is_pinned: isPinned,
-      });
-      onClose();
+      };
+      if (mode === "create" && transcriber.segments.length > 0) {
+        payload.source_type =
+          transcriber.transport === "browser_speech"
+            ? "browser_live"
+            : transcriber.transport === "http_chunk"
+            ? "live_http"
+            : "live_ws";
+        payload.provider =
+          transcriber.activeProviderInfo?.provider || activeProvider;
+        payload.model_name =
+          transcriber.activeProviderInfo?.model || activeModel;
+        payload.language_mode = languageMode;
+        payload.duration_seconds = transcriber.elapsedSeconds || 0;
+        payload.segments = transcriber.segments;
+      }
+      await onSubmit(payload);
+      await handleClose();
     } catch (err) {
       setError(err.message || "Failed to save changes");
     } finally {
@@ -78,7 +168,12 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
           <h3 id="modal-title">
             {mode === "create" ? "New transcript note" : "Edit transcript"}
           </h3>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close modal">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleClose}
+            aria-label="Close modal"
+          >
             <X size={16} strokeWidth={1.5} />
           </button>
         </div>
@@ -92,6 +187,7 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Optional title"
+                {...GRAMMARLY_OPT_OUT}
               />
             </label>
 
@@ -99,7 +195,16 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
               <span>Language</span>
               <select
                 value={detectedLanguage}
-                onChange={(e) => setDetectedLanguage(e.target.value)}
+                onChange={(e) => {
+                  const nextLang = e.target.value;
+                  setDetectedLanguage(nextLang);
+                  if (isRecording) {
+                    transcriber.updateLanguageMidStream(
+                      nextLang === "hi-en" ? "multilingual" : nextLang,
+                      activeModel
+                    );
+                  }
+                }}
               >
                 <option value="hi-en">हिन्दी + English (Mixed)</option>
                 <option value="hi">हिन्दी (Hindi)</option>
@@ -113,24 +218,58 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
           <div className="form-field">
             <div className="label-with-action">
               <span>Transcript ({countWords(text)} words)</span>
-              <button
-                type="button"
-                className="btn-ghost-sm"
-                disabled={!text.trim() || !tts?.isSupported}
-                onClick={() =>
-                  tts.speak(text, {
-                    id: `modal-${item?.id || "new"}`,
-                    language: detectedLanguage,
-                  })
-                }
-              >
-                {tts?.speakingId === `modal-${item?.id || "new"}` ? (
-                  <VolumeX size={16} strokeWidth={1.5} />
-                ) : (
-                  <Volume2 size={16} strokeWidth={1.5} />
+              <div className="modal-voice-controls">
+                {(isRecording || transcriber.elapsedSeconds > 0) && (
+                  <span className="modal-rec-timer mono">
+                    <span className={`rec-dot ${isRecording ? "active" : ""}`} />
+                    {formatDuration(transcriber.elapsedSeconds)}
+                  </span>
                 )}
-                {tts?.speakingId === `modal-${item?.id || "new"}` ? "Stop" : "Speak"}
-              </button>
+                <button
+                  type="button"
+                  className={isRecording ? "btn-danger-sm" : "btn-voice-sm"}
+                  disabled={!canRecord || isBusy}
+                  onClick={handleToggleVoice}
+                  title={
+                    !canRecord
+                      ? "Voice recording is not supported in this browser"
+                      : isRecording
+                      ? "Stop voice recording"
+                      : "Start voice recording and append to transcript"
+                  }
+                >
+                  {isBusy ? (
+                    <Loader2 size={16} strokeWidth={1.5} className="spin" />
+                  ) : isRecording ? (
+                    <Square size={14} strokeWidth={1.5} />
+                  ) : (
+                    <Mic size={16} strokeWidth={1.5} />
+                  )}
+                  {isBusy
+                    ? "Connecting"
+                    : isRecording
+                    ? "Stop recording"
+                    : "Start recording"}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost-sm"
+                  disabled={!text.trim() || !tts?.isSupported}
+                  onClick={() =>
+                    tts.speak(text, {
+                      id: `modal-${item?.id || "new"}`,
+                      language: detectedLanguage,
+                    })
+                  }
+                >
+                  {tts?.speakingId === `modal-${item?.id || "new"}` ? (
+                    <VolumeX size={16} strokeWidth={1.5} />
+                  ) : (
+                    <Volume2 size={16} strokeWidth={1.5} />
+                  )}
+                  {tts?.speakingId === `modal-${item?.id || "new"}` ? "Stop" : "Speak"}
+                </button>
+              </div>
             </div>
             <textarea
               rows={6}
@@ -138,7 +277,18 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
               onChange={(e) => setText(e.target.value)}
               placeholder="Hindi or English transcript text"
               required
+              {...GRAMMARLY_OPT_OUT}
             />
+            {isRecording && (
+              <div className="modal-interim-box" aria-live="polite">
+                <span className="rec-dot active" />
+                {transcriber.interimText ? (
+                  <span className="interim-seg">{transcriber.interimText}</span>
+                ) : (
+                  <span className="muted-xs">Listening for speech...</span>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="form-field">
@@ -172,6 +322,7 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
                     }
                   }}
                   placeholder="Add tag"
+                  {...GRAMMARLY_OPT_OUT}
                 />
                 <button type="button" className="btn-secondary-sm" onClick={handleAddTag}>
                   <Plus size={16} strokeWidth={1.5} />
@@ -188,6 +339,7 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Meeting notes or context"
+              {...GRAMMARLY_OPT_OUT}
             />
           </label>
 
@@ -217,13 +369,20 @@ export function EditModal({ open, mode, item, tts, onClose, onSubmit }) {
             <span>Pin to top</span>
           </label>
 
-          {error && <div className="error-banner">{error}</div>}
+          {(error || transcriber.errorMessage) && (
+            <div className="error-banner">{error || transcriber.errorMessage}</div>
+          )}
 
           <div className="modal-footer">
-            <button type="button" className="btn-ghost" onClick={onClose}>
+            <button type="button" className="btn-ghost" onClick={handleClose}>
               Cancel
             </button>
-            <button type="submit" className="btn-primary" disabled={saving}>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={saving || isRecording || isBusy}
+              title={isRecording ? "Stop recording before saving" : undefined}
+            >
               {saving ? (
                 <Loader2 size={16} strokeWidth={1.5} className="spin" />
               ) : (

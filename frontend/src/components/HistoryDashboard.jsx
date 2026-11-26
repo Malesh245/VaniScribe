@@ -103,6 +103,9 @@ export function HistoryDashboard({
             value={filters.q}
             onChange={(e) => onFilterChange({ q: e.target.value })}
             placeholder="Search"
+            data-gramm="false"
+            data-gramm_editor="false"
+            data-enable-grammarly="false"
           />
         </div>
 

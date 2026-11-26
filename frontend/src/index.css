@@ -472,7 +472,8 @@ a.btn-ghost-sm {
 .btn-secondary-sm,
 .btn-ghost,
 .btn-ghost-sm,
-.btn-danger-sm {
+.btn-danger-sm,
+.btn-voice-sm {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -585,6 +586,21 @@ a.btn-ghost-sm {
   padding: 0 12px;
   font-size: 12px;
   gap: 6px;
+}
+
+.btn-voice-sm {
+  background-color: var(--bg-raised);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.btn-voice-sm:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background-color: #2a2a2d;
 }
 
 button:disabled {
@@ -1116,6 +1132,36 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-voice-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-rec-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-interim-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-deep);
+  border: 1px solid var(--border);
+  font-size: 13px;
 }
 
 .tag-editor {

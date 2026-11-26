@@ -84,4 +84,4 @@ def test_serverless_fallback_when_faster_whisper_absent() -> None:
         no_key_settings = Settings(database_url="sqlite:///./ignored.db")
         caps = describe_stt_runtime(no_key_settings)
         assert caps["stt_available"] is False
-        assert "WHISPER_API_BASE_URL" in caps["notice"]
+        assert caps["notice"] is None

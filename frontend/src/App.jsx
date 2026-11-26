@@ -75,10 +75,10 @@ export default function App() {
   const handleModalSubmit = async (payload) => {
     if (modalState.mode === "create") {
       await api.createTranscription({
-        ...payload,
         source_type: "manual",
         provider: "manual",
         model_name: "manual",
+        ...payload,
       });
     } else if (modalState.item) {
       await api.updateTranscription(modalState.item.id, payload);
@@ -132,6 +132,7 @@ export default function App() {
         open={modalState.open}
         mode={modalState.mode}
         item={modalState.item}
+        capabilities={capabilities}
         tts={tts}
         onClose={() => setModalState({ open: false, mode: "edit", item: null })}
         onSubmit={handleModalSubmit}
