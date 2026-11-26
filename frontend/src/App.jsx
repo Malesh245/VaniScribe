@@ -38,7 +38,7 @@ export default function App() {
         stt_available: false,
         websocket_supported: false,
         tts_backend_available: false,
-        notice: "Backend API unreachable — start FastAPI on port 8000",
+        notice: "Backend API unreachable — check deployment logs or local server",
       });
     }
   }, []);

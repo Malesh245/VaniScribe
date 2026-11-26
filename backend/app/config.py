@@ -22,7 +22,12 @@ class Settings(BaseSettings):
     # PostgreSQL connection string (supports DATABASE_URL and Vercel POSTGRES_URL)
     database_url: str = Field(
         default="postgresql+psycopg://postgres:postgres@localhost:5433/transcriptor",
-        validation_alias=AliasChoices("database_url", "DATABASE_URL", "POSTGRES_URL"),
+        validation_alias=AliasChoices(
+            "database_url",
+            "DATABASE_URL",
+            "POSTGRES_URL",
+            "POSTGRES_URL_NON_POOLING",
+        ),
     )
     sql_echo: bool = False
 
